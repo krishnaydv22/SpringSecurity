@@ -26,10 +26,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtUtils jwtUtil;
     private final UserService userService;
 
-    @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getServletPath().startsWith("/api/v1/auth/");
-    }
 
     @Override
     protected void doFilterInternal(
@@ -48,12 +44,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String token = authHeader.substring(7);
 
         try {
-            Claims claims = jwtUtil.extractClaims(token);
-            String email = claims.getSubject(); // ✅ use subject
+            String email = jwtUtil.extractEmail(token);
 
-            if (SecurityContextHolder.getContext().getAuthentication() == null) {
+            if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
                 UserDetails userDetails = userService.loadUserByUsername(email);
+
+                if (!jwtUtil.validateToken(token, userDetails)) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid JWT token");
+                    return;
+                }
 
                 UsernamePasswordAuthenticationToken authToken =
                         new UsernamePasswordAuthenticationToken(
@@ -70,7 +70,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
 
         } catch (JwtException e) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, e.getMessage());
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid JWT token");
             return;
         }
 
